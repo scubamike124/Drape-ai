@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,11 +7,20 @@ import '../../../core/extensions/build_context_x.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/theme/hex_color.dart';
 import '../../../core/widgets/network_photo.dart';
 import '../../../data/models/enums.dart';
 import '../../../data/models/item.dart';
 import '../../../data/providers/repository_providers.dart';
+import '../data/gemini_closet_service.dart';
 import '../providers/closet_providers.dart';
+// Crops each garment from the closet photo (no-op on web → whole photo).
+import '../data/crop_stub.dart' if (dart.library.io) '../data/crop_io.dart';
+
+final _patternLabels = Pattern.values.map((p) => p.label).toList();
+
+Pattern _patternFromLabel(String label) =>
+    Pattern.values.firstWhere((p) => p.label == label, orElse: () => Pattern.solid);
 
 const _categoryLabels = ['TOP', 'BOTTOM', 'DRESS', 'OUTERWEAR', 'SHOES', 'ACCESSORY', 'BAG', 'OTHER'];
 
@@ -39,32 +50,45 @@ class _ScanRow {
   _ScanRow(this.source)
       : name = TextEditingController(text: source.name),
         color = TextEditingController(text: source.color),
-        categoryLabel = _labelFromCategory(source.category);
+        material = TextEditingController(text: source.material ?? ''),
+        quantity = TextEditingController(text: '${source.quantity}'),
+        categoryLabel = _labelFromCategory(source.category),
+        patternLabel = source.pattern.label;
 
   final ClothingItem source;
   final TextEditingController name;
   final TextEditingController color;
+  final TextEditingController material;
+  final TextEditingController quantity;
   String categoryLabel;
+  String patternLabel;
   bool removed = false;
 
   void dispose() {
     name.dispose();
     color.dispose();
+    material.dispose();
+    quantity.dispose();
   }
 
   ClothingItem toItem() => source.copyWith(
         name: name.text.trim().isEmpty ? source.name : name.text.trim(),
         color: color.text.trim().isEmpty ? source.color : color.text.trim(),
         category: _categoryFromLabel(categoryLabel),
+        pattern: _patternFromLabel(patternLabel),
+        material: material.text.trim().isEmpty ? source.material : material.text.trim(),
+        quantity: int.tryParse(quantity.text.trim()) ?? source.quantity,
       );
 }
 
-/// Simulated upload → scan → review flow. Shows a brief "reading photos"
-/// state, then an editable list of detected pieces to save into the closet.
+/// "Scan my closet": takes ONE photo, asks Gemini to inventory every garment
+/// (grouped by type + colour with counts + bounding boxes), crops a thumbnail
+/// per group, then shows an editable review list to save into the closet.
 class ReviewScanDialog extends ConsumerStatefulWidget {
-  const ReviewScanDialog({super.key, required this.detected});
+  const ReviewScanDialog({super.key, required this.photoBytes, required this.photoUrl});
 
-  final List<ClothingItem> detected;
+  final Uint8List photoBytes;
+  final String photoUrl; // fallback image if a crop can't be produced
 
   @override
   ConsumerState<ReviewScanDialog> createState() => _ReviewScanDialogState();
@@ -73,15 +97,47 @@ class ReviewScanDialog extends ConsumerStatefulWidget {
 class _ReviewScanDialogState extends ConsumerState<ReviewScanDialog> {
   bool _scanning = true;
   bool _saving = false;
-  late final List<_ScanRow> _rows = widget.detected.map(_ScanRow.new).toList();
+  String? _error;
+  final List<_ScanRow> _rows = [];
 
   @override
   void initState() {
     super.initState();
-    // Simulate the upload + AI detection latency.
-    Future<void>.delayed(const Duration(milliseconds: 1500), () {
-      if (mounted) setState(() => _scanning = false);
-    });
+    _runScan();
+  }
+
+  /// One Gemini call inventories the whole closet; then crop each group's
+  /// representative garment into its own thumbnail.
+  Future<void> _runScan() async {
+    try {
+      final groups = await GeminiClosetService.scan(widget.photoBytes);
+      final ts = DateTime.now().millisecondsSinceEpoch;
+      final items = <ClothingItem>[];
+      for (var i = 0; i < groups.length; i++) {
+        final g = groups[i];
+        final cropPath = await cropGarment(widget.photoBytes, g.box, '${ts}_$i');
+        items.add(ClothingItem(
+          id: 'scan_${ts}_$i',
+          imageUrl: cropPath ?? widget.photoUrl,
+          name: g.name,
+          category: g.category,
+          color: g.color,
+          dominantColorHex: g.colorHex,
+          quantity: g.count,
+        ));
+      }
+      if (!mounted) return;
+      setState(() {
+        _rows.addAll(items.map(_ScanRow.new));
+        _scanning = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = '$e';
+        _scanning = false;
+      });
+    }
   }
 
   @override
@@ -97,14 +153,20 @@ class _ReviewScanDialogState extends ConsumerState<ReviewScanDialog> {
   Future<void> _save() async {
     setState(() => _saving = true);
     final repo = ref.read(closetRepositoryProvider);
-    for (final r in _rows.where((r) => !r.removed)) {
-      await repo.addItem(r.toItem());
-    }
-    ref.invalidate(closetItemsProvider);
-    if (!mounted) return;
     final n = _keptCount;
-    Navigator.of(context).pop();
-    context.showSnack('Saved $n piece${n == 1 ? '' : 's'} to your closet.');
+    try {
+      for (final r in _rows.where((r) => !r.removed)) {
+        await repo.addItem(r.toItem());
+      }
+      ref.invalidate(closetItemsProvider);
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      context.showSnack('Saved $n piece${n == 1 ? '' : 's'} to your closet.');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      context.showSnack('Couldn’t save to your closet: $e');
+    }
   }
 
   @override
@@ -118,7 +180,11 @@ class _ReviewScanDialogState extends ConsumerState<ReviewScanDialog> {
         constraints: const BoxConstraints(maxWidth: 760),
         child: Padding(
           padding: EdgeInsets.all(wide ? Spacing.xl : Spacing.lg),
-          child: _scanning ? const _ScanningView() : _buildReview(wide),
+          child: _scanning
+              ? const _ScanningView()
+              : _error != null
+                  ? _ErrorView(message: _error!, onClose: () => Navigator.of(context).pop())
+                  : _buildReview(wide),
         ),
       ),
     );
@@ -161,6 +227,7 @@ class _ReviewScanDialogState extends ConsumerState<ReviewScanDialog> {
                       row: _rows[i],
                       wide: wide,
                       onChangedCategory: (label) => setState(() => _rows[i].categoryLabel = label),
+                      onChangedPattern: (label) => setState(() => _rows[i].patternLabel = label),
                       onRemove: _keptCount > 1 ? () => setState(() => _rows[i].removed = true) : null,
                     ),
                     const SizedBox(height: Spacing.md),
@@ -213,10 +280,41 @@ class _ScanningView extends StatelessWidget {
             child: CircularProgressIndicator(strokeWidth: 2.5, color: DrapeColors.clay),
           ),
           const SizedBox(height: Spacing.lg),
-          Text('Reading your photos…',
+          Text('Scanning your closet…',
               style: DrapeTypography.serifItalic(size: 22, weight: FontWeight.w600, color: DrapeColors.ink)),
           const SizedBox(height: Spacing.sm),
-          Text('Detecting garments, colors, and tags.', style: context.text.bodyMedium),
+          Text('Detecting every garment, colour, and count.', style: context.text.bodyMedium),
+        ],
+      ),
+    );
+  }
+}
+
+class _ErrorView extends StatelessWidget {
+  const _ErrorView({required this.message, required this.onClose});
+
+  final String message;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.error_outline, color: DrapeColors.error, size: 32),
+          const SizedBox(height: Spacing.md),
+          Text('Couldn’t scan that photo',
+              style: DrapeTypography.serifItalic(size: 22, weight: FontWeight.w600, color: DrapeColors.ink)),
+          const SizedBox(height: Spacing.sm),
+          Text(message, textAlign: TextAlign.center, style: context.text.bodySmall),
+          const SizedBox(height: Spacing.lg),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: DrapeColors.espresso),
+            onPressed: onClose,
+            child: const Text('Close'),
+          ),
         ],
       ),
     );
@@ -228,12 +326,14 @@ class _ScanRowCard extends StatelessWidget {
     required this.row,
     required this.wide,
     required this.onChangedCategory,
+    required this.onChangedPattern,
     required this.onRemove,
   });
 
   final _ScanRow row;
   final bool wide;
   final ValueChanged<String> onChangedCategory;
+  final ValueChanged<String> onChangedPattern;
   final VoidCallback? onRemove;
 
   @override
@@ -261,22 +361,46 @@ class _ScanRowCard extends StatelessWidget {
             children: [
               Expanded(child: _CategoryField(value: row.categoryLabel, onChanged: onChangedCategory)),
               const SizedBox(width: Spacing.md),
-              Expanded(
-                child: _Field(
-                  label: 'Color',
-                  child: TextField(controller: row.color, decoration: const InputDecoration(isDense: true)),
-                ),
-              ),
+              Expanded(child: _ColorField(row: row)),
             ],
           )
         else ...[
           _CategoryField(value: row.categoryLabel, onChanged: onChangedCategory),
           const SizedBox(height: Spacing.md),
+          _ColorField(row: row),
+        ],
+        const SizedBox(height: Spacing.md),
+        if (wide)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: _PatternField(value: row.patternLabel, onChanged: onChangedPattern)),
+              const SizedBox(width: Spacing.md),
+              Expanded(
+                child: _Field(
+                  label: 'Material',
+                  child: TextField(controller: row.material, decoration: const InputDecoration(isDense: true)),
+                ),
+              ),
+            ],
+          )
+        else ...[
+          _PatternField(value: row.patternLabel, onChanged: onChangedPattern),
+          const SizedBox(height: Spacing.md),
           _Field(
-            label: 'Color',
-            child: TextField(controller: row.color, decoration: const InputDecoration(isDense: true)),
+            label: 'Material',
+            child: TextField(controller: row.material, decoration: const InputDecoration(isDense: true)),
           ),
         ],
+        const SizedBox(height: Spacing.md),
+        _Field(
+          label: 'How many',
+          child: TextField(
+            controller: row.quantity,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(isDense: true, prefixText: '× '),
+          ),
+        ),
       ],
     );
 
@@ -307,6 +431,38 @@ class _ScanRowCard extends StatelessWidget {
               const SizedBox(width: Spacing.md),
               Expanded(child: fields),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The Color row: a swatch of the auto-detected dominant colour + an editable
+/// colour-name field.
+class _ColorField extends StatelessWidget {
+  const _ColorField({required this.row});
+
+  final _ScanRow row;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Field(
+      label: 'Color',
+      child: Row(
+        children: [
+          Container(
+            width: 24,
+            height: 24,
+            decoration: BoxDecoration(
+              color: hexColor(row.source.dominantColorHex),
+              shape: BoxShape.circle,
+              border: Border.all(color: DrapeColors.line),
+            ),
+          ),
+          const SizedBox(width: Spacing.sm),
+          Expanded(
+            child: TextField(controller: row.color, decoration: const InputDecoration(isDense: true)),
           ),
         ],
       ),
@@ -350,6 +506,32 @@ class _CategoryField extends StatelessWidget {
         items: [
           for (final c in _categoryLabels)
             DropdownMenuItem(value: c, child: Text(c, style: context.text.bodyMedium!.copyWith(color: DrapeColors.ink))),
+        ],
+        onChanged: (v) {
+          if (v != null) onChanged(v);
+        },
+      ),
+    );
+  }
+}
+
+class _PatternField extends StatelessWidget {
+  const _PatternField({required this.value, required this.onChanged});
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Field(
+      label: 'Pattern',
+      child: DropdownButtonFormField<String>(
+        initialValue: value,
+        isDense: true,
+        decoration: const InputDecoration(isDense: true),
+        items: [
+          for (final p in _patternLabels)
+            DropdownMenuItem(value: p, child: Text(p, style: context.text.bodyMedium!.copyWith(color: DrapeColors.ink))),
         ],
         onChanged: (v) {
           if (v != null) onChanged(v);

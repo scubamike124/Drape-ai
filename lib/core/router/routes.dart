@@ -1,8 +1,17 @@
 /// Centralized route paths + names.
 abstract final class Routes {
+  static const splash = '/splash';
   static const landing = '/';
   static const auth = '/auth';
   static const onboarding = '/onboarding';
+  static const admin = '/admin';
+  static const loading = '/loading';
+
+  // Public legal / info pages.
+  static const privacy = '/privacy';
+  static const terms = '/terms';
+  static const disclaimer = '/disclaimer';
+  static const contact = '/contact';
 
   static const closet = '/closet';
   static const addItem = 'add'; // -> /closet/add
@@ -21,6 +30,7 @@ abstract final class Routes {
 
   static const profile = '/profile';
   static const settings = 'settings';
+  static const editProfile = 'edit';
   static const plan = 'plan';
   static const tripDetail = 'trip/:id'; // -> /profile/plan/trip/:id
   static const pack = 'trip/:id/pack';
@@ -34,6 +44,7 @@ abstract final class Routes {
   static const addItemPath = '$closet/add';
   static const recapPath = '$dna/recap';
   static const settingsPath = '$profile/settings';
+  static const editProfilePath = '$profile/edit';
   static const planPath = '$profile/plan';
   static String tripDetailPath(String id) => '$planPath/trip/$id';
   static String packPath(String id) => '$planPath/trip/$id/pack';

@@ -4,6 +4,8 @@ import 'package:shimmer/shimmer.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+// Local (uploaded) images: file path on mobile/desktop, blob URL on web.
+import 'local_file_image_web.dart' if (dart.library.io) 'local_file_image_io.dart';
 
 /// The single image chokepoint. Swap the underlying loader here when moving to
 /// Supabase Storage / signed URLs — screens never touch image loading directly.
@@ -23,22 +25,25 @@ class NetworkPhoto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // http(s) → cached loader; blob:/data: (uploaded files on web) → Image.network.
-    final isRemote = url.startsWith('http');
-    Widget image = isRemote
-        ? CachedNetworkImage(
-            imageUrl: url,
-            fit: fit,
-            placeholder: (_, _) => const _ShimmerBox(),
-            errorWidget: (_, _, _) => const _PhotoFallback(),
-          )
-        : Image.network(
-            url,
-            fit: fit,
-            loadingBuilder: (context, child, progress) =>
-                progress == null ? child : const _ShimmerBox(),
-            errorBuilder: (_, _, _) => const _PhotoFallback(),
-          );
+    // assets/ → bundled image (always available, no network);
+    // http(s) → cached loader; otherwise an uploaded local/blob path.
+    Widget image;
+    if (url.startsWith('assets/')) {
+      image = Image.asset(
+        url,
+        fit: fit,
+        errorBuilder: (_, _, _) => const _PhotoFallback(),
+      );
+    } else if (url.startsWith('http')) {
+      image = CachedNetworkImage(
+        imageUrl: url,
+        fit: fit,
+        placeholder: (_, _) => const _ShimmerBox(),
+        errorWidget: (_, _, _) => const _PhotoFallback(),
+      );
+    } else {
+      image = localFileImage(url, fit, const _PhotoFallback());
+    }
 
     if (aspectRatio != null) {
       image = AspectRatio(aspectRatio: aspectRatio!, child: image);

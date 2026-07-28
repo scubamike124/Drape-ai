@@ -1,8 +1,12 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/extensions/build_context_x.dart';
 import '../../../core/router/routes.dart';
+import '../../../core/supabase/admin_status.dart';
+import '../../../core/supabase/auth_repository.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
@@ -24,12 +28,18 @@ class _AuthScreenState extends State<AuthScreen> {
   late AuthMode _mode = widget.initialMode;
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  bool _loading = false;
 
-  bool get _isSignIn => _mode == AuthMode.signIn;
+  // On web the auth screen is admin sign-in only — never sign-up.
+  bool get _isSignIn => kIsWeb || _mode == AuthMode.signIn;
 
   @override
   void dispose() {
     _nameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
     super.dispose();
   }
 
@@ -38,11 +48,53 @@ class _AuthScreenState extends State<AuthScreen> {
         _formKey.currentState?.reset();
       });
 
-  // Existing users land in the closet; new users go through onboarding.
-  void _continue() {
-    // Name is required to create an account.
-    if (!_isSignIn && !(_formKey.currentState?.validate() ?? true)) return;
-    context.go(_isSignIn ? Routes.closet : Routes.onboarding);
+  // Real Supabase auth. Existing users land in the closet; new users go
+  // through onboarding. The router redirect also enforces the session.
+  Future<void> _continue() async {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    setState(() => _loading = true);
+    try {
+      final auth = AuthRepository.instance;
+      if (_isSignIn) {
+        await auth.signIn(email, password);
+        if (kIsWeb) {
+          // Web is an admin-only portal. Verify admin, else bounce with a note.
+          await AdminStatus.instance.refresh();
+          if (!mounted) return;
+          if (AdminStatus.instance.isAdmin == true) {
+            context.go(Routes.admin);
+          } else {
+            await auth.signOut();
+            if (mounted) {
+              context.showSnack(
+                'Drape is a mobile app — download it from the home page. This portal is for admins only.',
+              );
+            }
+          }
+        } else if (mounted) {
+          context.go(Routes.closet);
+        }
+      } else {
+        final res = await auth.signUp(email, password, name: _nameController.text.trim());
+        if (!mounted) return;
+        // If email confirmation is on, there's no session yet.
+        if (res.session == null) {
+          context.showSnack('Check your email to confirm your account, then sign in.');
+          setState(() => _mode = AuthMode.signIn);
+        } else {
+          context.go(Routes.onboarding);
+        }
+      }
+    } on AuthException catch (e) {
+      if (mounted) context.showSnack(e.message);
+    } catch (e) {
+      if (mounted) context.showSnack('Something went wrong. Please try again.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override
@@ -63,24 +115,26 @@ class _AuthScreenState extends State<AuthScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _Header(isSignIn: _isSignIn),
+                        _Header(isSignIn: _isSignIn, isWeb: kIsWeb),
                         const SizedBox(height: Spacing.xl),
-                        _SocialButton(
-                          dark: true,
-                          icon: const Icon(Icons.apple, color: DrapeColors.onEspresso, size: 22),
-                          label: 'Continue with Apple',
-                          onTap: _continue,
-                        ),
-                        const SizedBox(height: Spacing.md),
-                        _SocialButton(
-                          dark: false,
-                          icon: const _GoogleGlyph(),
-                          label: 'Continue with Google',
-                          onTap: _continue,
-                        ),
-                        const SizedBox(height: Spacing.xl),
-                        const _OrDivider(),
-                        const SizedBox(height: Spacing.xl),
+                        if (!kIsWeb) ...[
+                          _SocialButton(
+                            dark: true,
+                            icon: const Icon(Icons.apple, color: DrapeColors.onEspresso, size: 22),
+                            label: 'Continue with Apple',
+                            onTap: () => context.showSnack('Social sign-in is coming soon — use email for now.'),
+                          ),
+                          const SizedBox(height: Spacing.md),
+                          _SocialButton(
+                            dark: false,
+                            icon: const _GoogleGlyph(),
+                            label: 'Continue with Google',
+                            onTap: () => context.showSnack('Social sign-in is coming soon — use email for now.'),
+                          ),
+                          const SizedBox(height: Spacing.xl),
+                          const _OrDivider(),
+                          const SizedBox(height: Spacing.xl),
+                        ],
                         Form(
                           key: _formKey,
                           child: Column(
@@ -102,16 +156,28 @@ class _AuthScreenState extends State<AuthScreen> {
                               ],
                               const _FieldLabel('Email'),
                               const SizedBox(height: Spacing.sm),
-                              const TextField(
+                              TextFormField(
+                                controller: _emailController,
                                 keyboardType: TextInputType.emailAddress,
-                                decoration: InputDecoration(hintText: 'you@example.com'),
+                                textInputAction: TextInputAction.next,
+                                autovalidateMode: AutovalidateMode.onUserInteraction,
+                                decoration: const InputDecoration(hintText: 'you@example.com'),
+                                validator: (v) => (v != null && v.contains('@') && v.contains('.'))
+                                    ? null
+                                    : 'Enter a valid email',
                               ),
                               const SizedBox(height: Spacing.lg),
                               const _FieldLabel('Password'),
                               const SizedBox(height: Spacing.sm),
-                              const TextField(
+                              TextFormField(
+                                controller: _passwordController,
                                 obscureText: true,
-                                decoration: InputDecoration(hintText: '••••••••'),
+                                textInputAction: TextInputAction.done,
+                                autovalidateMode: AutovalidateMode.onUserInteraction,
+                                onFieldSubmitted: (_) => _continue(),
+                                decoration: const InputDecoration(hintText: '••••••••'),
+                                validator: (v) =>
+                                    (v != null && v.length >= 6) ? null : 'At least 6 characters',
                               ),
                             ],
                           ),
@@ -119,6 +185,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         const SizedBox(height: Spacing.xl),
                         _PrimaryButton(
                           label: _isSignIn ? 'Sign in' : 'Create account',
+                          loading: _loading,
                           onTap: _continue,
                         ),
                         if (_isSignIn) ...[
@@ -137,8 +204,10 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                         ],
                         const SizedBox(height: Spacing.lg),
-                        _SwitchModeRow(isSignIn: _isSignIn, onTap: _toggle),
-                        const SizedBox(height: Spacing.xl),
+                        if (!kIsWeb) ...[
+                          _SwitchModeRow(isSignIn: _isSignIn, onTap: _toggle),
+                          const SizedBox(height: Spacing.xl),
+                        ],
                         _LegalLine(),
                       ],
                     ),
@@ -188,33 +257,42 @@ class _TopBar extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.isSignIn});
+  const _Header({required this.isSignIn, this.isWeb = false});
 
   final bool isSignIn;
+  final bool isWeb;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(isSignIn ? 'WELCOME BACK' : 'WELCOME TO DRAPE', style: DrapeTypography.eyebrow()),
+        Text(isWeb ? 'ADMIN ACCESS' : (isSignIn ? 'WELCOME BACK' : 'WELCOME TO DRAPE'),
+            style: DrapeTypography.eyebrow()),
         const SizedBox(height: Spacing.md),
         Text.rich(
           TextSpan(
-            children: isSignIn
+            children: isWeb
                 ? [
-                    TextSpan(text: 'Pick up where\n', style: DrapeTypography.serif(size: 40, weight: FontWeight.w600, height: 1.05)),
-                    TextSpan(text: 'you left off.', style: DrapeTypography.serifItalic(size: 40, weight: FontWeight.w600, color: DrapeColors.ink, height: 1.05)),
+                    TextSpan(text: 'Admin\n', style: DrapeTypography.serif(size: 40, weight: FontWeight.w600, height: 1.05)),
+                    TextSpan(text: 'sign in.', style: DrapeTypography.serifItalic(size: 40, weight: FontWeight.w600, color: DrapeColors.ink, height: 1.05)),
                   ]
-                : [
-                    TextSpan(text: 'Start your\n', style: DrapeTypography.serif(size: 40, weight: FontWeight.w600, height: 1.05)),
-                    TextSpan(text: 'digital closet.', style: DrapeTypography.serifItalic(size: 40, weight: FontWeight.w600, color: DrapeColors.ink, height: 1.05)),
-                  ],
+                : isSignIn
+                    ? [
+                        TextSpan(text: 'Pick up where\n', style: DrapeTypography.serif(size: 40, weight: FontWeight.w600, height: 1.05)),
+                        TextSpan(text: 'you left off.', style: DrapeTypography.serifItalic(size: 40, weight: FontWeight.w600, color: DrapeColors.ink, height: 1.05)),
+                      ]
+                    : [
+                        TextSpan(text: 'Start your\n', style: DrapeTypography.serif(size: 40, weight: FontWeight.w600, height: 1.05)),
+                        TextSpan(text: 'digital closet.', style: DrapeTypography.serifItalic(size: 40, weight: FontWeight.w600, color: DrapeColors.ink, height: 1.05)),
+                      ],
           ),
         ),
         const SizedBox(height: Spacing.md),
         Text(
-          isSignIn ? 'Sign in to your closet.' : 'Create your account in seconds.',
+          isWeb
+              ? 'Sign in with your admin account to manage Drape.'
+              : (isSignIn ? 'Sign in to your closet.' : 'Create your account in seconds.'),
           style: context.text.bodyLarge,
         ),
       ],
@@ -282,19 +360,18 @@ class _SwitchModeRow extends StatelessWidget {
 class _LegalLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final underline = context.text.bodySmall!.copyWith(decoration: TextDecoration.underline);
-    return Text.rich(
-      TextSpan(
-        style: context.text.bodySmall,
-        children: [
-          const TextSpan(text: 'By continuing you agree to our '),
-          TextSpan(text: 'Terms', style: underline),
-          const TextSpan(text: ' and '),
-          TextSpan(text: 'Privacy Policy', style: underline),
-          const TextSpan(text: '.'),
-        ],
-      ),
-      textAlign: TextAlign.center,
+    final base = context.text.bodySmall;
+    final link = base!.copyWith(decoration: TextDecoration.underline, fontWeight: FontWeight.w600);
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text('By continuing you agree to our ', style: base),
+        GestureDetector(onTap: () => context.push(Routes.terms), child: Text('Terms', style: link)),
+        Text(' and ', style: base),
+        GestureDetector(onTap: () => context.push(Routes.privacy), child: Text('Privacy Policy', style: link)),
+        Text('.', style: base),
+      ],
     );
   }
 }
@@ -341,10 +418,11 @@ class _SocialButton extends StatelessWidget {
 }
 
 class _PrimaryButton extends StatelessWidget {
-  const _PrimaryButton({required this.label, required this.onTap});
+  const _PrimaryButton({required this.label, required this.onTap, this.loading = false});
 
   final String label;
   final VoidCallback onTap;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -353,14 +431,20 @@ class _PrimaryButton extends StatelessWidget {
       shape: const StadiumBorder(),
       child: InkWell(
         customBorder: const StadiumBorder(),
-        onTap: onTap,
+        onTap: loading ? null : onTap,
         child: SizedBox(
           height: 56,
           child: Center(
-            child: Text(
-              label,
-              style: DrapeTypography.sans(size: 16, weight: FontWeight.w600, color: DrapeColors.onEspresso),
-            ),
+            child: loading
+                ? const SizedBox(
+                    height: 22,
+                    width: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: DrapeColors.onEspresso),
+                  )
+                : Text(
+                    label,
+                    style: DrapeTypography.sans(size: 16, weight: FontWeight.w600, color: DrapeColors.onEspresso),
+                  ),
           ),
         ),
       ),

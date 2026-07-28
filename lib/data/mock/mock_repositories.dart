@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../models/explore_post.dart';
 import '../models/item.dart';
 import '../models/occasion.dart';
@@ -18,8 +20,9 @@ const _latency = Duration(milliseconds: 450);
 Future<T> _delayed<T>(T value) => Future.delayed(_latency, () => value);
 
 class MockClosetRepository implements ClosetRepository {
-  // Starts empty (new account). MockData.items is the "gallery" pool that the
-  // closet's add buttons pull from, so the upload flow feels real this session.
+  // Starts empty so the closet shows only what the user adds (scans/uploads).
+  // The demo wardrobe in MockData.items is no longer seeded here, but remains
+  // available to other features (e.g. recap stats).
   final List<ClothingItem> _items = [];
 
   @override
@@ -136,6 +139,13 @@ class MockProfileRepository implements ProfileRepository {
   Future<void> updateProfile(UserProfile profile) async {
     await Future<void>.delayed(_latency);
     _profile = profile;
+  }
+
+  @override
+  Future<String> uploadAvatar(Uint8List bytes) async {
+    await Future<void>.delayed(_latency);
+    // Mock: no real storage — hand back a stand-in portrait URL.
+    return MockImages.fashion('portrait,woman', lock: 31, w: 200, h: 200);
   }
 }
 

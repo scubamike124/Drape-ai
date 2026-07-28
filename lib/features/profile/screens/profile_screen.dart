@@ -82,7 +82,7 @@ class _ProfileBody extends ConsumerWidget {
         ],
         const SizedBox(height: Spacing.xl),
         OutlinedButton.icon(
-          onPressed: () => context.showSnack('Editing comes with the backend.'),
+          onPressed: () => context.push(Routes.editProfilePath),
           icon: const Icon(Icons.edit_outlined),
           label: const Text('Edit profile'),
         ),

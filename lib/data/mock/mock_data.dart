@@ -15,7 +15,7 @@ abstract final class MockData {
   static final List<ClothingItem> items = [
     ClothingItem(
       id: 'i1',
-      imageUrl: MockImages.fashion('tshirt,white', lock: 11),
+      imageUrl: 'assets/images/c1.jpg',
       name: 'Off-white cotton tee',
       category: Category.tops,
       subcategory: 'T-shirt',
@@ -33,7 +33,7 @@ abstract final class MockData {
     ),
     ClothingItem(
       id: 'i2',
-      imageUrl: MockImages.fashion('blazer,camel', lock: 12),
+      imageUrl: 'assets/images/c2.jpg',
       name: 'Camel wool blazer',
       category: Category.outerwear,
       subcategory: 'Blazer',
@@ -51,7 +51,7 @@ abstract final class MockData {
     ),
     ClothingItem(
       id: 'i3',
-      imageUrl: MockImages.fashion('jeans,denim', lock: 13),
+      imageUrl: 'assets/images/c3.jpg',
       name: 'Indigo straight jeans',
       category: Category.bottoms,
       subcategory: 'Jeans',
@@ -69,7 +69,7 @@ abstract final class MockData {
     ),
     ClothingItem(
       id: 'i4',
-      imageUrl: MockImages.fashion('dress,black', lock: 14),
+      imageUrl: 'assets/images/c4.jpg',
       name: 'Black silk slip dress',
       category: Category.dresses,
       subcategory: 'Slip dress',
@@ -87,7 +87,7 @@ abstract final class MockData {
     ),
     ClothingItem(
       id: 'i5',
-      imageUrl: MockImages.fashion('loafers,shoes', lock: 15),
+      imageUrl: 'assets/images/c5.jpg',
       name: 'Burgundy leather loafers',
       category: Category.shoes,
       subcategory: 'Loafers',
@@ -105,7 +105,7 @@ abstract final class MockData {
     ),
     ClothingItem(
       id: 'i6',
-      imageUrl: MockImages.fashion('sweater,knit', lock: 16),
+      imageUrl: 'assets/images/c6.jpg',
       name: 'Oatmeal merino knit',
       category: Category.tops,
       subcategory: 'Sweater',
@@ -123,7 +123,7 @@ abstract final class MockData {
     ),
     ClothingItem(
       id: 'i7',
-      imageUrl: MockImages.fashion('trousers,pants', lock: 17),
+      imageUrl: 'assets/images/c7.jpg',
       name: 'Charcoal pleated trousers',
       category: Category.bottoms,
       subcategory: 'Trousers',
@@ -141,7 +141,7 @@ abstract final class MockData {
     ),
     ClothingItem(
       id: 'i8',
-      imageUrl: MockImages.fashion('handbag,tote', lock: 18),
+      imageUrl: 'assets/images/c8.jpg',
       name: 'Tan leather tote',
       category: Category.bags,
       subcategory: 'Tote',
@@ -159,7 +159,7 @@ abstract final class MockData {
     ),
     ClothingItem(
       id: 'i9',
-      imageUrl: MockImages.fashion('scarf', lock: 19),
+      imageUrl: 'assets/images/c9.jpg',
       name: 'Striped silk scarf',
       category: Category.accessories,
       subcategory: 'Scarf',
@@ -178,7 +178,7 @@ abstract final class MockData {
     ),
     ClothingItem(
       id: 'i10',
-      imageUrl: MockImages.fashion('coat,overcoat', lock: 20),
+      imageUrl: 'assets/images/c10.jpg',
       name: 'Ecru wool overcoat',
       category: Category.outerwear,
       subcategory: 'Overcoat',
@@ -196,7 +196,7 @@ abstract final class MockData {
     ),
     ClothingItem(
       id: 'i11',
-      imageUrl: MockImages.fashion('sneakers,shoes', lock: 21),
+      imageUrl: 'assets/images/c11.jpg',
       name: 'White leather sneakers',
       category: Category.shoes,
       subcategory: 'Sneakers',
@@ -214,7 +214,7 @@ abstract final class MockData {
     ),
     ClothingItem(
       id: 'i12',
-      imageUrl: MockImages.fashion('skirt,floral', lock: 22),
+      imageUrl: 'assets/images/c12.jpg',
       name: 'Floral midi skirt',
       category: Category.bottoms,
       subcategory: 'Skirt',

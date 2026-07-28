@@ -10,8 +10,6 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/dashed_border_box.dart';
 import '../../../core/widgets/item_card.dart';
-import '../../../data/models/enums.dart';
-import '../../../data/models/item.dart';
 import '../providers/closet_providers.dart';
 import '../widgets/closet_filter_bar.dart';
 import '../widgets/review_scan_dialog.dart';
@@ -19,53 +17,28 @@ import '../widgets/review_scan_dialog.dart';
 class ClosetScreen extends ConsumerWidget {
   const ClosetScreen({super.key});
 
-  // Real upload: open the OS file picker, then feed the chosen photo(s) into
-  // the Review Scan dialog as detected pieces to confirm/edit before saving.
-  Future<void> _pick(
+  // Scan-my-closet: take/pick ONE photo of the closet, then let the review
+  // dialog inventory every garment (Gemini Vision) and save them.
+  Future<void> _scan(
     WidgetRef ref,
     BuildContext context, {
     ImageSource source = ImageSource.gallery,
-    bool multiple = false,
   }) async {
-    final picker = ImagePicker();
-    List<XFile> files;
+    final XFile? file;
     try {
-      if (multiple) {
-        files = await picker.pickMultiImage();
-      } else {
-        final f = await picker.pickImage(source: source);
-        files = f == null ? <XFile>[] : [f];
-      }
+      file = await ImagePicker().pickImage(source: source);
     } catch (_) {
-      if (context.mounted) context.showSnack('Couldn’t open the photo picker.');
+      if (context.mounted) context.showSnack('Couldn’t open the camera / gallery.');
       return;
     }
-    if (files.isEmpty) return; // cancelled
-
-    final current = (ref.read(closetItemsProvider).value ?? const <ClothingItem>[]).length;
-    final picks = [
-      for (var i = 0; i < files.length; i++)
-        ClothingItem(
-          id: 'upload_${current + i}_${files[i].name}',
-          imageUrl: files[i].path, // blob URL on web; file path on mobile/desktop
-          name: _baseName(files[i].name),
-          category: Category.tops,
-          color: '',
-          dominantColorHex: '#C8C2B6',
-        ),
-    ];
+    if (file == null) return; // cancelled
+    final bytes = await file.readAsBytes();
     if (!context.mounted) return;
     showDialog<void>(
       context: context,
       barrierColor: DrapeColors.espresso.withValues(alpha: 0.45),
-      builder: (_) => ReviewScanDialog(detected: picks),
+      builder: (_) => ReviewScanDialog(photoBytes: bytes, photoUrl: file!.path),
     );
-  }
-
-  static String _baseName(String fileName) {
-    final dot = fileName.lastIndexOf('.');
-    final base = dot > 0 ? fileName.substring(0, dot) : fileName;
-    return base.replaceAll(RegExp(r'[_-]+'), ' ').trim();
   }
 
   @override
@@ -88,9 +61,9 @@ class ClosetScreen extends ConsumerWidget {
                   _Header(
                     count: count,
                     wide: wide,
-                    onTakePhoto: () => _pick(ref, context, source: ImageSource.camera),
-                    onScan: () => _pick(ref, context),
-                    onGallery: () => _pick(ref, context, multiple: true),
+                    onTakePhoto: () => _scan(ref, context, source: ImageSource.camera),
+                    onScan: () => _scan(ref, context),
+                    onGallery: () => _scan(ref, context),
                     onTryItOn: () => context.go(Routes.tryOn),
                   ),
                   const SizedBox(height: Spacing.lg),
@@ -110,7 +83,7 @@ class ClosetScreen extends ConsumerWidget {
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(wide ? 56 : Spacing.gutter, 0, wide ? 56 : Spacing.gutter, Spacing.xxl),
                 sliver: SliverToBoxAdapter(
-                  child: _VeraEmptyNote(count: count, onAdd: () => _pick(ref, context, multiple: true)),
+                  child: _VeraEmptyNote(count: count, onAdd: () => _scan(ref, context)),
                 ),
               )
             else

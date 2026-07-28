@@ -1,4 +1,6 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'app_colors.dart';
 import 'app_spacing.dart';
@@ -31,6 +33,15 @@ ThemeData buildDrapeTheme() {
     scaffoldBackgroundColor: DrapeColors.paper,
     splashFactory: InkSparkle.splashFactory,
 
+    // Native page motion: Android's predictive-back transition (back-swipe peeks
+    // the previous screen) and a Cupertino slide on iOS.
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+      },
+    ),
+
     appBarTheme: AppBarTheme(
       backgroundColor: DrapeColors.paper,
       surfaceTintColor: Colors.transparent,
@@ -40,6 +51,12 @@ ThemeData buildDrapeTheme() {
       titleTextStyle: textTheme.titleLarge,
       foregroundColor: DrapeColors.ink,
       iconTheme: const IconThemeData(color: DrapeColors.ink),
+      // Keep transparent, dark-icon system bars on screens with an AppBar.
+      systemOverlayStyle: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
+      ),
     ),
 
     cardTheme: CardThemeData(

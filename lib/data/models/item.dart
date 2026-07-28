@@ -21,6 +21,7 @@ class ClothingItem {
     this.cost,
     this.notes,
     this.wornCount = 0,
+    this.quantity = 1,
   });
 
   final String id;
@@ -41,6 +42,7 @@ class ClothingItem {
   final double? cost;
   final String? notes;
   final int wornCount;
+  final int quantity; // how many identical pieces (from a closet scan)
 
   double? get costPerWear => (cost != null && wornCount > 0) ? cost! / wornCount : null;
 
@@ -63,6 +65,7 @@ class ClothingItem {
     double? cost,
     String? notes,
     int? wornCount,
+    int? quantity,
   }) {
     return ClothingItem(
       id: id ?? this.id,
@@ -83,6 +86,7 @@ class ClothingItem {
       cost: cost ?? this.cost,
       notes: notes ?? this.notes,
       wornCount: wornCount ?? this.wornCount,
+      quantity: quantity ?? this.quantity,
     );
   }
 

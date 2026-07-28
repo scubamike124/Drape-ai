@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../models/explore_post.dart';
 import '../models/item.dart';
 import '../models/occasion.dart';
@@ -61,6 +63,9 @@ abstract interface class WishlistRepository {
 abstract interface class ProfileRepository {
   Future<UserProfile> getProfile();
   Future<void> updateProfile(UserProfile profile);
+
+  /// Uploads a new profile picture and returns the URL to display it at.
+  Future<String> uploadAvatar(Uint8List bytes);
 }
 
 abstract interface class RecapRepository {

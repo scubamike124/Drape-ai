@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../theme/app_colors.dart';
@@ -39,6 +40,8 @@ class ScaffoldWithNavBar extends StatelessWidget {
   ];
 
   void _onTap(int index) {
+    // A light tick on tab change — the tactile cue native apps give.
+    HapticFeedback.selectionClick();
     navigationShell.goBranch(
       index,
       initialLocation: index == navigationShell.currentIndex,

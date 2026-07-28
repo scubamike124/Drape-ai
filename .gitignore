@@ -33,6 +33,13 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Secrets — API keys, sample test images. NEVER commit.
+secrets/
+tool/out_*
+
+# Local build artifacts
+drape_web.zip
+
 # Symbolication related
 app.*.symbols
 

@@ -32,7 +32,30 @@ class ItemCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(Radii.md),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(Radii.md),
-              child: NetworkPhoto(url: item.imageUrl, aspectRatio: 3 / 4),
+              child: Stack(
+                children: [
+                  NetworkPhoto(url: item.imageUrl, aspectRatio: 3 / 4),
+                  if (item.quantity > 1)
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: DrapeColors.espresso.withValues(alpha: 0.82),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '×${item.quantity}',
+                          style: context.text.labelSmall!.copyWith(
+                            color: DrapeColors.onEspresso,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
           if (showCaption) ...[

@@ -7,6 +7,11 @@ abstract final class MockImages {
   static String seeded(String seed, {int w = 600, int h = 800}) =>
       'https://picsum.photos/seed/$seed/$w/$h';
 
+  /// A specific, curated Unsplash photo by its id (the part after `photo-`),
+  /// cropped to the requested size — used for the closet's real garment images.
+  static String unsplash(String id, {int w = 600, int h = 800}) =>
+      'https://images.unsplash.com/photo-$id?w=$w&h=$h&fit=crop&auto=format&q=70';
+
   /// Keyword-matched photo (LoremFlickr) so demo images relate to the content,
   /// e.g. fashion('blazer,camel', lock: 2). `lock` keeps the same image each load.
   static String fashion(String keywords, {required int lock, int w = 600, int h = 800}) =>
