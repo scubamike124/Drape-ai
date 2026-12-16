@@ -523,8 +523,8 @@ class _HowItWorks extends StatelessWidget {
   const _HowItWorks({super.key});
 
   static const _steps = [
-    ('01', 'Scan', 'Open the camera and snap your shirts, jackets, jeans, shoes — one photo, or your whole closet at once.'),
-    ('02', 'Organize', 'Drape detects each garment, categorizes it, and quietly builds a searchable digital wardrobe.'),
+    ('01', 'Scan', 'Scan up to 20 visible clothing items per photo. For larger closets, scan one section at a time.'),
+    ('02', 'Organize', 'Drape detects visible garments, suggests categories, and helps you build a searchable digital wardrobe. Review the results for missed items.'),
     ('03', 'Style', 'Get outfit suggestions tailored to your weather, plans, and the pieces you actually own.'),
   ];
 
