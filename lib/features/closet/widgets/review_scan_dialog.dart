@@ -216,6 +216,9 @@ class _ReviewScanDialogState extends ConsumerState<ReviewScanDialog> {
             ),
           ],
         ),
+        const SizedBox(height: Spacing.sm),
+        Text('Review the results. Scan additional sections for any missed clothing.',
+            style: context.text.bodyMedium),
         const SizedBox(height: Spacing.lg),
         Flexible(
           child: SingleChildScrollView(
@@ -283,7 +286,8 @@ class _ScanningView extends StatelessWidget {
           Text('Scanning your closet…',
               style: DrapeTypography.serifItalic(size: 22, weight: FontWeight.w600, color: DrapeColors.ink)),
           const SizedBox(height: Spacing.sm),
-          Text('Detecting every garment, colour, and count.', style: context.text.bodyMedium),
+          Text('For best results, scan up to 20 visible clothing items per photo. Hidden or overlapping items may be missed.',
+              textAlign: TextAlign.center, style: context.text.bodyMedium),
         ],
       ),
     );
