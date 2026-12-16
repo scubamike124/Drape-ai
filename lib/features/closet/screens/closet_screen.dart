@@ -172,14 +172,29 @@ class _Header extends StatelessWidget {
       ],
     );
 
-    final actions = Wrap(
-      spacing: Spacing.sm,
-      runSpacing: Spacing.sm,
-      alignment: wide ? WrapAlignment.end : WrapAlignment.start,
+    final actions = Column(
+      crossAxisAlignment: wide ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        _ActionPill(icon: Icons.photo_camera_outlined, label: 'Take Photo', onTap: onTakePhoto),
-        _ActionPill(icon: Icons.receipt_long_outlined, label: 'Scan receipt', onTap: onScan),
-        _ActionPill(icon: Icons.grid_view_rounded, label: 'Choose from Gallery', dark: true, onTap: onGallery),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 320),
+          child: Text(
+            'Scan up to 20 visible clothing items per photo. For larger closets, scan one section at a time.',
+            style: context.text.bodyMedium,
+            textAlign: wide ? TextAlign.right : TextAlign.left,
+          ),
+        ),
+        const SizedBox(height: Spacing.sm),
+        Wrap(
+          spacing: Spacing.sm,
+          runSpacing: Spacing.sm,
+          alignment: wide ? WrapAlignment.end : WrapAlignment.start,
+          children: [
+            _ActionPill(icon: Icons.photo_camera_outlined, label: 'Take Photo', onTap: onTakePhoto),
+            _ActionPill(icon: Icons.receipt_long_outlined, label: 'Scan receipt', onTap: onScan),
+            _ActionPill(icon: Icons.grid_view_rounded, label: 'Choose from Gallery', dark: true, onTap: onGallery),
+          ],
+        ),
       ],
     );
 
@@ -330,7 +345,7 @@ class _VeraEmptyNote extends StatelessWidget {
           _AddFirstItemButton(onTap: onAdd),
           const SizedBox(height: Spacing.lg),
           Text(
-            'Tip: select 10–20 photos at once in your camera roll — Drape tags every piece for you.',
+            'Tip: scan up to 20 visible clothing items in each photo. Scan larger closets in sections.',
             textAlign: TextAlign.center,
             style: context.text.bodySmall!.copyWith(fontStyle: FontStyle.italic),
           ),
